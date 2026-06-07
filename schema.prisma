@@ -1,0 +1,173 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  TEACHER
+  ADMIN
+}
+
+enum RoomType {
+  CLASSROOM
+  LAB
+  SEMINAR_HALL
+  AUDITORIUM
+}
+
+enum DayOfWeek {
+  MON
+  TUE
+  WED
+  THU
+  FRI
+  SAT
+}
+
+enum BookingStatus {
+  PENDING
+  APPROVED
+  CANCELLED
+}
+
+model Institution {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique
+  subdomain String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  users     User[]
+  rooms     Room[]
+  timetables Timetable[]
+  bookings   Booking[]
+  histories  BookingHistory[]
+
+  @@map("institutions")
+}
+
+model User {
+  id            String         @id @default(uuid()) @db.Uuid
+  institutionId String         @map("institution_id") @db.Uuid
+  email         String
+  name          String
+  passwordHash  String?        @map("password_hash") // Nullable for OAuth accounts
+  provider      String         @default("local")     // e.g. "local", "google"
+  googleId      String?        @unique @map("google_id")
+  department    String?
+  role          Role           @default(TEACHER)
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+  
+  // Relations
+  institution   Institution    @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+  timetables    Timetable[]
+  bookings      Booking[]
+  histories     BookingHistory[]
+
+  @@unique([email, institutionId]) // Tenant-isolated unique email checks
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  token     String   @unique
+  userId    String   @map("user_id") @db.Uuid
+  expiresAt DateTime @map("expires_at")
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model Room {
+  id            String      @id @default(uuid()) @db.Uuid
+  institutionId String      @map("institution_id") @db.Uuid
+  name          String
+  type          RoomType    @default(CLASSROOM)
+  capacity      Int
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  // Relations
+  institution   Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  timetables    Timetable[]
+  bookings      Booking[]
+  histories     BookingHistory[]
+
+  @@unique([name, institutionId]) // Tenant-isolated unique room names
+  @@map("rooms")
+}
+
+model Timetable {
+  id            String      @id @default(uuid()) @db.Uuid
+  institutionId String      @map("institution_id") @db.Uuid
+  roomId        String      @map("room_id") @db.Uuid
+  teacherId     String      @map("teacher_id") @db.Uuid
+  day           DayOfWeek
+  slot          Int         // Slot index from 1 to 10
+  subject       String
+  section       String
+
+  // Relations
+  institution   Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  room          Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  teacher       User        @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, day, slot])
+  @@unique([teacherId, day, slot])
+  @@index([day, slot])
+  @@index([institutionId])
+  @@map("timetable")
+}
+
+model Booking {
+  id            String        @id @default(uuid()) @db.Uuid
+  institutionId String        @map("institution_id") @db.Uuid
+  teacherId     String        @map("teacher_id") @db.Uuid
+  roomId        String        @map("room_id") @db.Uuid
+  bookingDate   DateTime      @map("booking_date") @db.Date // PostgreSQL DATE field (yyyy-mm-dd)
+  slot          Int           // Slot index from 1 to 10
+  status        BookingStatus @default(APPROVED)
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  // Relations
+  institution   Institution   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  teacher       User          @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  room          Room          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, bookingDate, slot])
+  @@unique([teacherId, bookingDate, slot])
+  @@index([bookingDate, slot])
+  @@index([institutionId])
+  @@map("bookings")
+}
+
+model BookingHistory {
+  id            String      @id @default(uuid()) @db.Uuid
+  institutionId String      @map("institution_id") @db.Uuid
+  roomId        String      @map("room_id") @db.Uuid
+  teacherId     String      @map("teacher_id") @db.Uuid
+  action        String      // e.g., "CREATED", "UNDONE"
+  details       String
+  timestamp     DateTime    @default(now())
+
+  // Relations
+  institution   Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  room          Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  teacher       User        @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+  @@index([teacherId])
+  @@index([institutionId])
+  @@map("booking_history")
+}

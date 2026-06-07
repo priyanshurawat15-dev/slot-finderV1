@@ -1,0 +1,74 @@
+// Prisma schema for Slot Finder
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  FACULTY
+}
+
+enum VenueType {
+  CLASSROOM
+  LAB
+  SEMINAR_HALL
+  LECTURE_THEATRE
+  WORKSHOP_ROOM
+  MEETING_ROOM
+}
+
+enum BookingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String?
+  role         Role     @default(FACULTY)
+  department   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  bookings     Booking[]
+}
+
+model Venue {
+  id          String   @id @default(uuid())
+  name        String
+  venueType   VenueType
+  building    String?
+  floor       Int?
+  capacity    Int?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  bookings    Booking[]
+  @@index([name, building])
+}
+
+model Booking {
+  id           String   @id @default(uuid())
+  userId       String
+  venueId      String
+  bookingDate  DateTime
+  startTime    DateTime
+  endTime      DateTime
+  purpose      String?
+  status       BookingStatus @default(PENDING)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id])
+  venue  Venue  @relation(fields: [venueId], references: [id])
+
+  @@index([venueId, bookingDate, startTime, endTime])
+}
